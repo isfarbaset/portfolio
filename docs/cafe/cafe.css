@@ -124,6 +124,7 @@ mark.marker {
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .logo { font-size: 30px; text-decoration: none; justify-self: start; }
+.logo-sub { display: block; font: 12px/1.2 var(--type); color: var(--soft); letter-spacing: .02em; margin-top: 2px; }
 .stamp { justify-self: center; display: flex; flex-direction: column; align-items: center; font: 12px/1.35 var(--type); color: var(--soft); font-variant-numeric: tabular-nums; }
 .stickers { justify-self: end; display: flex; gap: 10px; }
 .sticker {
@@ -300,6 +301,7 @@ mark.marker {
    ========================================================= */
 .catering { padding-bottom: clamp(90px, 11vw, 170px); scroll-margin-top: 96px; }
 .cater-kicker { display: inline-block; font-size: clamp(22px, 2vw, 28px); color: var(--accent); rotate: -3deg; margin-bottom: 14px; }
+.cater-not { color: var(--soft); font-size: .8em; white-space: nowrap; }
 .catering h2 { font-size: clamp(38px, 5vw, 82px); line-height: 1.04; letter-spacing: -.02em; max-width: 14em; text-wrap: balance; }
 .catering h2 em { color: var(--accent); }
 .cater-lede { margin-top: 26px; max-width: 36em; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.55; color: #3a322c; }
@@ -612,6 +614,8 @@ mark.marker {
 @media (max-width: 760px) {
   .bar { grid-template-columns: 1fr auto; row-gap: 10px; }
   .stamp { display: none; }
+  .logo { display: flex; align-items: baseline; gap: 10px; } /* tagline beside the name, so the pinned bar stays short */
+  .logo-sub { margin-top: 0; }
   .stickers { grid-column: 1 / -1; justify-self: start; gap: 7px; }
   .sticker { font-size: 15px; padding: 7px 10px 5px; }
   .stickers { flex-wrap: wrap; row-gap: 8px; }
@@ -642,6 +646,7 @@ mark.marker {
 }
 
 @media (max-width: 420px) {
+  .logo-sub { font-size: 10px; letter-spacing: 0; white-space: nowrap; }
   .stickers { gap: 8px 3px; }
   .sticker { font-size: 14px; padding: 7px 6px 5px; }
 }
