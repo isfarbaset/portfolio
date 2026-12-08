@@ -7,6 +7,7 @@ Exits non-zero with a summary on stdout if anything is wrong.
 """
 import json
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -53,8 +54,23 @@ def safe_browsing(site):
 
 problems = []
 
-status = safe_browsing(DOMAIN)
-print(f"Safe Browsing status for {DOMAIN}: {status}")
+# The Transparency Report endpoint is unofficial and rate-limits GitHub's
+# runner IPs (302 to a captcha page, then 429). If it can't be reached, say so
+# and keep going so the per-site checks below still run.
+status = None
+for attempt in range(2):
+    try:
+        status = safe_browsing(DOMAIN)
+        break
+    except Exception as e:
+        err = e
+        if attempt == 0:
+            time.sleep(20)
+if status is None:
+    print(f"::warning::Safe Browsing status for {DOMAIN} unavailable ({err}); "
+          "check Search Console > Security issues by hand if this persists.")
+else:
+    print(f"Safe Browsing status for {DOMAIN}: {status}")
 if status in UNSAFE:
     problems.append(f"Google Safe Browsing: {UNSAFE[status]} on {DOMAIN}. "
                     "Check Search Console > Security issues.")
