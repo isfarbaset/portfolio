@@ -18,6 +18,8 @@ jobs:
         shell: bash
         run: python3 .github/scripts/site_health.py 2>&1 | tee report.txt
         continue-on-error: true
+        env:
+          SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
       - name: Open an issue if something is wrong
         if: steps.check.outcome == 'failure'
         env:

@@ -1,14 +1,19 @@
 """Daily check that the portfolio and every project site are up and not flagged.
 
 Google Safe Browsing judges the whole isfarbaset.github.io domain, so one
-flagged project takes the portfolio down with it. This script asks Google's
-Transparency Report for the domain's status and confirms each site loads.
-Exits non-zero with a summary on stdout if anything is wrong.
+flagged project takes the portfolio down with it. This script asks the
+official Safe Browsing Lookup API (v4) about the domain and every site, and
+confirms each site loads. Exits non-zero with a summary on stdout if anything
+is wrong.
+
+Needs a Google Cloud API key with the Safe Browsing API enabled, in the
+SAFE_BROWSING_API_KEY environment variable. Without it, the Safe Browsing part
+is skipped with a warning and the per-site checks still run.
 """
 import json
+import os
 import sys
 import time
-import urllib.parse
 import urllib.request
 
 DOMAIN = "isfarbaset.github.io"
@@ -23,8 +28,9 @@ SITES = [
     "ev-insights/",
 ]
 
-# Transparency Report status codes (unofficial, but stable for years).
-UNSAFE = {2: "unsafe content found", 3: "some pages are unsafe"}
+SAFE_BROWSING_URL = "https://safebrowsing.googleapis.com/v4/threatMatches:find?key="
+THREAT_TYPES = ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE",
+                "POTENTIALLY_HARMFUL_APPLICATION"]
 
 # Words that make a github.io page look like brand phishing to Safe Browsing.
 BRAND_WORDS = ["sign in", "log in", "verify your account", "netflix", "paypal", "apple id"]
@@ -46,34 +52,55 @@ def get(url):
         return r.status, r.read().decode("utf-8", "ignore")
 
 
-def safe_browsing(site):
-    q = urllib.parse.quote(site, safe="")
-    _, body = get(f"https://transparencyreport.google.com/transparencyreport/api/v3/safebrowsing/status?site={q}")
-    return json.loads(body.split("\n", 1)[1])[0][1]
+def safe_browsing(urls, key):
+    """Return {url: [threat types]} for every URL Safe Browsing has flagged."""
+    body = {
+        "client": {"clientId": "site-health-check", "clientVersion": "1.0"},
+        "threatInfo": {
+            "threatTypes": THREAT_TYPES,
+            "platformTypes": ["ANY_PLATFORM"],
+            "threatEntryTypes": ["URL"],
+            "threatEntries": [{"url": u} for u in urls],
+        },
+    }
+    req = urllib.request.Request(
+        SAFE_BROWSING_URL + key,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        result = json.load(r)
+    flagged = {}
+    for m in result.get("matches", []):  # no matches -> {}
+        flagged.setdefault(m["threat"]["url"], []).append(m["threatType"])
+    return flagged
 
 
 problems = []
 
-# The Transparency Report endpoint is unofficial and rate-limits GitHub's
-# runner IPs (302 to a captcha page, then 429). If it can't be reached, say so
-# and keep going so the per-site checks below still run.
-status = None
-for attempt in range(2):
-    try:
-        status = safe_browsing(DOMAIN)
-        break
-    except Exception as e:
-        err = e
-        if attempt == 0:
-            time.sleep(20)
-if status is None:
-    print(f"::warning::Safe Browsing status for {DOMAIN} unavailable ({err}); "
-          "check Search Console > Security issues by hand if this persists.")
+key = os.environ.get("SAFE_BROWSING_API_KEY", "").strip()
+check_urls = [f"https://{DOMAIN}/"] + [f"https://{DOMAIN}/{p}" for p in SITES]
+if not key:
+    print("::warning::SAFE_BROWSING_API_KEY is not set; skipped the Safe Browsing check.")
 else:
-    print(f"Safe Browsing status for {DOMAIN}: {status}")
-if status in UNSAFE:
-    problems.append(f"Google Safe Browsing: {UNSAFE[status]} on {DOMAIN}. "
-                    "Check Search Console > Security issues.")
+    flagged, err = None, None
+    for attempt in range(2):
+        try:
+            flagged = safe_browsing(check_urls, key)
+            break
+        except Exception as e:
+            err = e
+            if attempt == 0:
+                time.sleep(10)
+    if flagged is None:
+        # Redact the key, which sits in the request URL.
+        print(f"::warning::Safe Browsing API call failed: {str(err).replace(key, '***')}")
+    elif not flagged:
+        print(f"Safe Browsing: no threats on {DOMAIN} or its {len(SITES)} sites")
+    else:
+        for url, types in flagged.items():
+            problems.append(f"Google Safe Browsing flags {url} as {', '.join(types)}. "
+                            "Check Search Console > Security issues.")
 
 for path in SITES:
     url = f"https://{DOMAIN}/{path}"
