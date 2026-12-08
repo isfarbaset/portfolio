@@ -151,7 +151,7 @@ if (finePointer) {
   const start = () => { if (!pos.running) { pos.running = true; requestAnimationFrame(tick); } };
 }
 
-/* ---------- the scatter plot: drag with a mouse, tap to look closer ---------- */
+/* ---------- the scatter plot: drag with a mouse or a finger, tap to look closer ---------- */
 const openDrawing = (() => {
   const dlg = $('#lightbox');
   const img = $('#lbImg');
@@ -182,11 +182,14 @@ const openDrawing = (() => {
   const plot = $('#plot');
   $$('.dot', plot).forEach((dot) => {
     let drag = null;
+    let droppedAt = 0;
     dot.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (drag) return; // one finger per drawing
       const rect = plot.getBoundingClientRect();
       drag = {
         id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, rect,
+        slop: e.pointerType === 'mouse' ? 6 : 10, // fingers wobble more than mice
         x0: (parseFloat(getComputedStyle(dot).getPropertyValue('--x')) / 100) * rect.width,
         y0: (parseFloat(getComputedStyle(dot).getPropertyValue('--y')) / 100) * rect.height,
       };
@@ -195,7 +198,7 @@ const openDrawing = (() => {
     dot.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-      if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+      if (!drag.moved && Math.hypot(dx, dy) < drag.slop) return;
       drag.moved = true;
       dot.classList.add('dragging');
       dot.style.setProperty('--x', `${clamp(((drag.x0 + dx) / drag.rect.width) * 100, 2, 98)}%`);
@@ -204,13 +207,18 @@ const openDrawing = (() => {
     const end = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       dot.classList.remove('dragging');
-      dot.dataset.justDragged = drag.moved ? '1' : '';
+      // Mice fire a click after a drag and fingers usually don't, so ignore a
+      // click by time rather than by a flag that could linger until the next tap.
+      if (drag.moved) droppedAt = performance.now();
       drag = null;
     };
+    // A finger that lands on a drawing moves the drawing, not the page. CSS
+    // touch-action: none says so too; this covers browsers that ignore it.
+    dot.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
     dot.addEventListener('pointerup', end);
     dot.addEventListener('pointercancel', end);
     dot.addEventListener('click', () => {
-      if (dot.dataset.justDragged) { dot.dataset.justDragged = ''; return; }
+      if (performance.now() - droppedAt < 300) return;
       openDrawing(dot);
     });
   });

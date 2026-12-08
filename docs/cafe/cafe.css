@@ -406,7 +406,7 @@ mark.marker {
 .ax-bottom { left: calc(50% + 16px); bottom: 0; }
 .dot {
   position: absolute; left: var(--x); top: var(--y); width: var(--w); z-index: 2;
-  translate: -50% -50%; rotate: var(--r); cursor: grab; touch-action: manipulation;
+  translate: -50% -50%; rotate: var(--r); cursor: grab; touch-action: none; /* a finger on a drawing drags it; the gaps between still scroll */
   transition: rotate .5s cubic-bezier(.3, 1.6, .5, 1), scale .4s var(--ease);
 }
 .dot img { width: 100%; mix-blend-mode: multiply; pointer-events: none; -webkit-user-drag: none; user-select: none; }
